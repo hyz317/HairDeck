@@ -8,6 +8,7 @@ vertices around p_i, with n_i the unit width direction, g_i the tangent made ort
 Faces (vertex 4i+k = corner k of ring i): root cap (0,2,1), (0,3,2); for every ring i >= 1 eight side triangles
 joining ring i-1 and ring i, then a cap (4i, 4i+1, 4i+2), (4i, 4i+2, 4i+3). The vertex and face order is the one used
 to build and evaluate the original card data (checked bitwise), so seeded surface sampling gives the same points.
+Use surface_only=True in export paths to omit intermediate caps without changing the vertices or training topology.
 
 UVs (card_uv, cards_to_mesh(..., uv=True)): u runs across the width (0 at the +width corner, 1 at the -width corner,
 0.5 at both thickness corners, so the two faces of a card are mirror images and the mesh needs no seam), v runs along
@@ -33,15 +34,18 @@ def _side_faces(i):
     return out
 
 
-def ring_faces(n_rings):
+def ring_faces(n_rings, *, surface_only=False):
+    """Ring topology; keep legacy sampling faces unless exporting the outer shell."""
     f = [[0, 2, 1], [0, 3, 2]]
     for i in range(1, n_rings):
         c = 4 * i
-        f += _side_faces(i) + [[c, c + 1, c + 2], [c, c + 2, c + 3]]
+        f += _side_faces(i)
+        if not surface_only or i == n_rings - 1:
+            f += [[c, c + 1, c + 2], [c, c + 2, c + 3]]
     return np.array(f, dtype=np.int64)
 
 
-def mesh_from_normals(seq, normals, shape):
+def mesh_from_normals(seq, normals, shape, *, surface_only=False):
     """seq (n, >=5): xyz, width, thickness; normals (n,3) width directions -> (vertices (4n,3), faces)."""
     T = tangents(seq[:, :3])
     up, down = (3, 6) if shape == 'triangle' else (2, 2)  # thickness divisors on the +b / -b side
@@ -53,20 +57,20 @@ def mesh_from_normals(seq, normals, shape):
         g /= np.linalg.norm(g) + 1e-12
         b = np.cross(n, g)
         verts += [p + w / 2 * n, p + t / up * b, p - w / 2 * n, p - t / down * b]
-    return np.array(verts), ring_faces(len(seq))
+    return np.array(verts), ring_faces(len(seq), surface_only=surface_only)
 
 
-def bishop_mesh(seq8, shape):
+def bishop_mesh(seq8, shape, *, surface_only=False):
     """seq8: (n, 8) card -> (vertices, faces), the root width direction transported with Bishop frames."""
-    return mesh_from_normals(seq8, bishop(seq8[0, 5:8], tangents(seq8[:, :3])), shape)
+    return mesh_from_normals(seq8, bishop(seq8[0, 5:8], tangents(seq8[:, :3])), shape, surface_only=surface_only)
 
 
-def card_mesh_vf(seq, sh):
+def card_mesh_vf(seq, sh, *, surface_only=False):
     """(vertices float64, faces int64) of one card; sh = shape id (0 square, 1 triangle)."""
     if seq.shape[1] < 8:
         raise ValueError('5-column cards (CHARM hair.json templates) need CHARM\'s own mesher (mesher=); hairdeck '
                          'meshes 8-column cards')
-    v, f = bishop_mesh(seq, SHAPE_NAMES[sh])
+    v, f = bishop_mesh(seq, SHAPE_NAMES[sh], surface_only=surface_only)
     return np.ascontiguousarray(v, dtype=np.float64), np.ascontiguousarray(f, dtype=np.int64)
 
 

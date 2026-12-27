@@ -77,7 +77,7 @@ def prep(h, key, cards, pred, fit):
     Vs, Fs, vcard, vch, vsg, vw, vsg2, val, UVs = [], [], [], [], [], [], [], [], []
     off, mismatch = 0, 0
     for ci, (seq, sh) in enumerate(cards):
-        v, f = card_mesh_vf(seq, sh)
+        v, f = card_mesh_vf(seq, sh, surface_only=True)
         vb = to_blender(v, fit)
         cl = to_blender(centreline(seq[:, :3]), fit)  # 16 arc-length samples, root first
         c = int(skin([cl], chains, W)[0][0])  # card -> chain (-1 = rigid)
@@ -149,7 +149,7 @@ def prep_no_chains(h, key, cards, fit):
     W = fit['w'] / fit['s']
     Vs, Fs, UVs, vcard, off = [], [], [], [], 0
     for ci, (seq, sh) in enumerate(cards):
-        v, f = card_mesh_vf(seq, sh)
+        v, f = card_mesh_vf(seq, sh, surface_only=True)
         Vs.append(to_blender(v, fit))
         Fs.append(f + off)
         UVs.append(card_uv(seq))

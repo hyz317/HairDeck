@@ -4,7 +4,7 @@ card or one hair colour), the head proxy and the spring-bone chains as separate 
 import numpy as np
 import trimesh
 
-from ..cards.mesh import card_uv, card_vertex_colors
+from ..cards.mesh import card_uv, card_vertex_colors, ring_faces as _ring_faces
 from ..vis.head_proxy import head_proxy
 
 
@@ -33,16 +33,7 @@ def _unit(v):
 _STENCIL = np.array([-1 / 12, 2 / 3, 0, -2 / 3, 1 / 12])
 
 
-def _ring_faces(n):
-    f = [[0, 2, 1], [0, 3, 2]]
-    for i in range(1, n):
-        l = 4 * i
-        f += [[l, l - 4, l + 1], [l + 1, l - 3, l + 2], [l + 2, l - 2, l + 3], [l + 3, l - 1, l], [l - 3, l + 1, l - 4],
-              [l - 4, l, l - 1], [l - 1, l + 3, l - 2], [l - 2, l + 2, l - 3], [l, l + 1, l + 2], [l, l + 2, l + 3]]
-    return np.array(f, np.int64)
-
-
-def cards_vf(cards):
+def cards_vf(cards, *, surface_only=False):
     """hairdeck.cards.mesh.card_mesh_vf (bishop_mesh) for every card, vectorised over the cards of equal point count: same
     5-point-stencil tangents, Bishop transport of the root direction, ring vertices and faces (about 20 times faster
     than the per-card loop; vertices agree to float64 rounding, faces are identical). Returns a list of (vertices,
@@ -82,7 +73,7 @@ def cards_vf(cards):
         tri = np.array([cards[j][1] == 1 for j in js])[:, None, None]
         up, down = np.where(tri, 3.0, 2.0), np.where(tri, 6.0, 2.0)
         V = np.stack([P + w / 2 * Nn, P + th / up * t2, P - w / 2 * Nn, P - th / down * t2], 2).reshape(len(js), 4 * n, 3)
-        F = _ring_faces(n)
+        F = _ring_faces(n, surface_only=surface_only)
         for q, j in enumerate(js):
             out[j] = (V[q], F)
     return out
@@ -97,7 +88,7 @@ def hair_trimesh(cards, color_srgb, card_srgb=None):
     rng = np.random.default_rng(0)
     V, F, UV, C, S = [], [], [], [], []
     off = 0
-    for j, ((seq, sh), vf) in enumerate(zip(cards, cards_vf(cards))):
+    for j, ((seq, sh), vf) in enumerate(zip(cards, cards_vf(cards, surface_only=True))):
         if vf is None:
             continue
         v, f = vf
